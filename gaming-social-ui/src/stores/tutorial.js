@@ -33,7 +33,7 @@ export const TUTORIAL_STEPS = [
     title: 'Game Catalog',
     description: 'Browse hundreds of games. Search by title, filter by genre or platform, and dive into any game\'s page to see reviews and community posts.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '◈',
     route: '/games',
   },
@@ -42,7 +42,7 @@ export const TUTORIAL_STEPS = [
     title: 'Your Game Library',
     description: 'Track every game you play. Mark games as Playing, Completed, Backlog, Wishlist and more. Rate them and log your hours.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '☰',
     route: '/library',
   },
@@ -51,7 +51,7 @@ export const TUTORIAL_STEPS = [
     title: 'Earn Achievements',
     description: 'Complete milestones to earn XP and unlock badges. The more you engage — post, review, complete games — the higher your level climbs.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '◆',
     route: '/achievements',
   },
@@ -60,7 +60,7 @@ export const TUTORIAL_STEPS = [
     title: 'Global Leaderboard',
     description: 'See how you stack up against every player on the platform. Rankings are based on total XP earned across all your activity.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '▲',
     route: '/leaderboard',
   },
@@ -69,7 +69,7 @@ export const TUTORIAL_STEPS = [
     title: 'Marketplace',
     description: 'List games from your library to sell, or browse listings from other players. Buy and sell directly within the community.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '⟐',
     route: '/marketplace',
   },
@@ -78,7 +78,7 @@ export const TUTORIAL_STEPS = [
     title: 'Friends & Social',
     description: 'Send friend requests, accept incoming ones, and build your gaming circle. You can also follow players without being mutual friends.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '⬡',
     route: '/friends',
   },
@@ -87,7 +87,7 @@ export const TUTORIAL_STEPS = [
     title: 'Add Missing Games',
     description: 'Don\'t see a game in the catalog? Submit it! Your submission goes to our admins for review. Approved games get added for everyone.',
     target: null,
-    position: 'center',
+    position: 'corner',
     icon: '⊕',
     route: '/games/submit',
   },
@@ -105,9 +105,10 @@ const STORAGE_KEY = 'guildnet_tutorial_completed'
 const STORAGE_STEP_KEY = 'guildnet_tutorial_step'
 
 export const useTutorialStore = defineStore('tutorial', () => {
-  const isActive  = ref(false)
-  const stepIndex = ref(0)
-  const completed = ref(localStorage.getItem(STORAGE_KEY) === 'true')
+  const isActive      = ref(false)
+  const stepIndex     = ref(0)
+  const completed     = ref(localStorage.getItem(STORAGE_KEY) === 'true')
+  const isTransitioning = ref(false)
 
   const currentStep   = computed(() => TUTORIAL_STEPS[stepIndex.value])
   const totalSteps    = computed(() => TUTORIAL_STEPS.length)
@@ -118,6 +119,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
     stepIndex.value = fromStep
     isActive.value  = true
     completed.value = false
+    isTransitioning.value = false
     localStorage.removeItem(STORAGE_KEY)
   }
 
@@ -144,6 +146,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
   function finish() {
     isActive.value  = false
     completed.value = true
+    isTransitioning.value = false
     localStorage.setItem(STORAGE_KEY, 'true')
     localStorage.removeItem(STORAGE_STEP_KEY)
   }
@@ -152,9 +155,13 @@ export const useTutorialStore = defineStore('tutorial', () => {
     start(0)
   }
 
+  function setTransitioning(value) {
+    isTransitioning.value = value
+  }
+
   return {
-    isActive, stepIndex, completed,
+    isActive, stepIndex, completed, isTransitioning,
     currentStep, totalSteps, isLastStep, progressPct,
-    start, next, prev, skip, finish, restartTutorial,
+    start, next, prev, skip, finish, restartTutorial, setTransitioning,
   }
 })

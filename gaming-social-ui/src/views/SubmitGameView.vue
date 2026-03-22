@@ -156,7 +156,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
-import { submitGame, getMySubmissions } from '@/api/submissions'
+import { submitGame, getMySubmissions } from '@/api/gameSubmissions'
 import { useToastStore } from '@/stores/toast'
 
 const toast = useToastStore()
