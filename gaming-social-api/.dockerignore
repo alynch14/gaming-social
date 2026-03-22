@@ -1,0 +1,9 @@
+target/
+*.log
+*.md
+.git/
+.gitignore
+.mvn/
+mvnw
+mvnw.cmd
+uploads/

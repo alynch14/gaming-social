@@ -1,0 +1,1 @@
+import{P as r}from"./index-BKiu72Uf.js";const e=a=>r.post("/library",a),o=(a,t)=>r.put(`/library/${a}`,t),i=a=>r.delete(`/library/${a}`),b=(a,t)=>r.get(`/library/user/${a}`,{params:t}),m=a=>r.get(`/library/user/${a}/stats`);export{e as a,b,m as g,i as r,o as u};

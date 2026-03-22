@@ -1,0 +1,100 @@
+services:
+
+  # ─────────────────────────────────────────
+  # PostgreSQL database
+  # ─────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: guildnet-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:-gaming_social}
+      POSTGRES_USER:     ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      # Expose to host for psql / pgAdmin access (optional, safe to remove in prod)
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-gaming_social}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - guildnet
+
+  # ─────────────────────────────────────────
+  # Spring Boot REST API
+  # ─────────────────────────────────────────
+  api:
+    build:
+      context: ./gaming-social-api
+      dockerfile: Dockerfile
+    container_name: guildnet-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Database
+      DB_URL:      jdbc:postgresql://db:5432/${POSTGRES_DB:-gaming_social}
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      # JWT — override this in production!
+      JWT_SECRET:     ${JWT_SECRET:-ThisIsAVeryLongSecretKeyForJWTSigningThatIsAtLeast256BitsLongForHS256Algorithm!}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      # File uploads are stored inside the container volume
+      UPLOAD_DIR: /app/uploads
+      # CORS — allow requests from the UI container
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${UI_HOST_PORT:-80},http://ui}
+      # Server
+      PORT: 8080
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      # Expose to host for direct API / Swagger access
+      - "${API_HOST_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/games?size=1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      start_period: 40s
+    networks:
+      - guildnet
+
+  # ─────────────────────────────────────────
+  # Vue 3 frontend (nginx)
+  # ─────────────────────────────────────────
+  ui:
+    build:
+      context: ./gaming-social-ui
+      dockerfile: Dockerfile
+    container_name: guildnet-ui
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${UI_HOST_PORT:-80}:80"
+    networks:
+      - guildnet
+
+# ─────────────────────────────────────────
+# Named volumes — data persists across restarts
+# ─────────────────────────────────────────
+volumes:
+  db_data:
+    name: guildnet_db_data
+  uploads_data:
+    name: guildnet_uploads_data
+
+# ─────────────────────────────────────────
+# Internal network — services talk by name
+# ─────────────────────────────────────────
+networks:
+  guildnet:
+    name: guildnet
+    driver: bridge

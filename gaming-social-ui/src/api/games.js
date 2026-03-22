@@ -1,0 +1,16 @@
+import api from './axios'
+export const getAllGames   = params   => api.get('/games', { params })
+export const getGame       = id       => api.get(`/games/${id}`)
+export const searchGames   = (q, p)   => api.get('/games/search', { params: { q, ...p } })
+export const getByGenre    = (g, p)   => api.get(`/games/genre/${g}`, { params: p })
+export const getByPlatform = (pl, p)  => api.get(`/games/platform/${pl}`, { params: p })
+export const createGame    = data     => api.post('/games', data)
+
+// Reviews live under /api (ReviewController base path)
+export const getGameReviews  = (gid, p) => api.get(`/games/${gid}/reviews`, { params: p })
+export const getUserReviews  = (uid, p) => api.get(`/users/${uid}/reviews`, { params: p })
+export const createReview    = (gid, d) => api.post(`/games/${gid}/reviews`, d)
+export const updateReview    = (rid, d) => api.put(`/reviews/${rid}`, d)
+export const deleteReview    = rid      => api.delete(`/reviews/${rid}`)
+export const voteHelpful     = rid      => api.post(`/reviews/${rid}/helpful`)
+export const removeVote      = rid      => api.delete(`/reviews/${rid}/helpful`)

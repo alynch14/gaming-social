@@ -1,0 +1,18 @@
+import api from './axios'
+export const createPost     = data   => api.post('/posts', data)
+export const getPost        = id     => api.get(`/posts/${id}`)
+export const updatePost     = (id,d) => api.put(`/posts/${id}`, d)
+export const deletePost     = id     => api.delete(`/posts/${id}`)
+export const likePost       = id     => api.post(`/posts/${id}/like`)
+export const unlikePost     = id     => api.delete(`/posts/${id}/like`)
+export const getFeed        = params => api.get('/posts/feed', { params })
+export const getPostsByUser = (uid,p)=> api.get(`/posts/user/${uid}`, { params: p })
+export const getPostsByGame = (gid,p)=> api.get(`/posts/game/${gid}`, { params: p })
+export const searchPosts    = (q,p)  => api.get('/posts/search', { params: { q, ...p } })
+
+export const addComment    = (pid,d)  => api.post(`/posts/${pid}/comments`, d)
+export const getComments   = (pid,p)  => api.get(`/posts/${pid}/comments`, { params: p })
+export const updateComment = (pid,cid,d) => api.put(`/posts/${pid}/comments/${cid}`, d)
+export const deleteComment = (pid,cid) => api.delete(`/posts/${pid}/comments/${cid}`)
+export const likeComment   = (pid,cid) => api.post(`/posts/${pid}/comments/${cid}/like`)
+export const unlikeComment = (pid,cid) => api.delete(`/posts/${pid}/comments/${cid}/like`)

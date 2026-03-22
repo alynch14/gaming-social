@@ -1,0 +1,11 @@
+import api from './axios'
+export const createListing  = data   => api.post('/marketplace/listings', data)
+export const getListings    = params => api.get('/marketplace/listings', { params })
+export const searchListings = (q,p)  => api.get('/marketplace/listings/search', { params: { q, ...p } })
+export const searchByGame   = (t,p)  => api.get('/marketplace/listings/game', { params: { title:t, ...p } })
+export const getListing     = id     => api.get(`/marketplace/listings/${id}`)
+export const getMyListings  = params => api.get('/marketplace/listings/mine', { params })
+export const cancelListing  = id     => api.delete(`/marketplace/listings/${id}`)
+export const purchase       = (id,d) => api.post(`/marketplace/listings/${id}/purchase`, d)
+export const getPurchases   = params => api.get('/marketplace/purchases', { params })
+export const getSales       = params => api.get('/marketplace/sales', { params })

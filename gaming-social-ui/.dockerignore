@@ -1,0 +1,24 @@
+# These are rebuilt inside the container by `npm run build`
+node_modules/
+dist/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Editor
+.vscode/
+.idea/
+
+# Local env — never bake secrets into the image
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*

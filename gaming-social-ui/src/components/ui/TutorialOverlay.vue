@@ -1,0 +1,536 @@
+<template>
+  <Teleport to="body">
+    <Transition name="tutorial-fade">
+      <div v-if="tutorial.isActive" class="tutorial-root">
+
+        <!-- ── Spotlight mode (targeted element) ── -->
+        <template v-if="hasTarget && targetRect">
+          <!-- SVG mask layer punches a hole over the target -->
+          <svg class="tutorial-mask" :viewBox="`0 0 ${vw} ${vh}`" preserveAspectRatio="none">
+            <defs>
+              <mask id="spotlight-mask">
+                <rect width="100%" height="100%" fill="white" />
+                <rect
+                  :x="targetRect.x - PADDING"
+                  :y="targetRect.y - PADDING"
+                  :width="targetRect.width + PADDING * 2"
+                  :height="targetRect.height + PADDING * 2"
+                  :rx="8"
+                  fill="black"
+                />
+              </mask>
+            </defs>
+            <rect width="100%" height="100%" fill="rgba(5,6,8,0.82)" mask="url(#spotlight-mask)" />
+            <!-- Glowing border around target -->
+            <rect
+              :x="targetRect.x - PADDING"
+              :y="targetRect.y - PADDING"
+              :width="targetRect.width + PADDING * 2"
+              :height="targetRect.height + PADDING * 2"
+              :rx="8"
+              fill="none"
+              stroke="var(--accent)"
+              stroke-width="2"
+              stroke-dasharray="6 3"
+              opacity="0.8"
+            />
+          </svg>
+
+          <!-- Tooltip bubble positioned next to the target -->
+          <div
+            class="tutorial-tooltip"
+            :style="tooltipStyle"
+            :class="`tooltip-${step.position}`"
+          >
+            <div class="tooltip-arrow" :class="`arrow-${step.position}`"></div>
+            <div class="tooltip-icon">{{ step.icon }}</div>
+            <div class="tooltip-step-counter">{{ tutorial.stepIndex + 1 }} / {{ tutorial.totalSteps }}</div>
+            <h3 class="tooltip-title">{{ step.title }}</h3>
+            <p class="tooltip-desc">{{ step.description }}</p>
+            <div class="tooltip-progress">
+              <div class="tooltip-progress-fill" :style="{ width: tutorial.progressPct + '%' }"></div>
+            </div>
+            <div class="tooltip-actions">
+              <button class="tut-skip-btn" @click="tutorial.skip()">Skip tour</button>
+              <div class="tut-nav">
+                <button v-if="tutorial.stepIndex > 0" class="btn btn-ghost btn-sm" @click="prev">← Back</button>
+                <button class="btn btn-primary btn-sm" @click="next">
+                  {{ tutorial.isLastStep ? 'Finish ✓' : 'Next →' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ── Center modal mode ── -->
+        <template v-else>
+          <div class="tutorial-backdrop" @click.self="tutorial.skip()" ></div>
+
+          <div class="tutorial-modal" :class="{ 'is-welcome': step.id === 'welcome', 'is-done': step.id === 'done' }">
+            <!-- Decorative grid background inside card -->
+            <div class="modal-grid-bg"></div>
+
+            <div class="modal-step-indicator">
+              <div
+                v-for="(_, i) in tutorial.totalSteps"
+                :key="i"
+                class="step-dot"
+                :class="{
+                  active:    i === tutorial.stepIndex,
+                  completed: i < tutorial.stepIndex
+                }"
+                @click="jumpTo(i)"
+              ></div>
+            </div>
+
+            <div class="modal-icon-wrap">
+              <span class="modal-icon">{{ step.icon }}</span>
+              <div class="modal-icon-ring"></div>
+            </div>
+
+            <div class="modal-counter">Step {{ tutorial.stepIndex + 1 }} of {{ tutorial.totalSteps }}</div>
+            <h2 class="modal-title">{{ step.title }}</h2>
+            <p class="modal-desc">{{ step.description }}</p>
+
+            <div class="modal-progress">
+              <div class="modal-progress-fill" :style="{ width: tutorial.progressPct + '%' }"></div>
+            </div>
+
+            <div class="modal-actions">
+              <button class="tut-skip-btn" @click="tutorial.skip()">
+                {{ step.id === 'done' ? '' : 'Skip tour' }}
+              </button>
+              <div class="tut-nav">
+                <button v-if="tutorial.stepIndex > 0" class="btn btn-ghost" @click="prev">← Back</button>
+                <button class="btn btn-primary btn-lg" @click="next">
+                  {{ tutorial.isLastStep ? '🎉 Start Playing' : 'Next →' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<script setup>
+import { computed, watch, ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useTutorialStore } from '@/stores/tutorial'
+
+const tutorial = useTutorialStore()
+const router   = useRouter()
+
+const PADDING  = 12   // px padding around the spotlight hole
+const vw       = ref(window.innerWidth)
+const vh       = ref(window.innerHeight)
+const targetRect = ref(null)
+
+const step = computed(() => tutorial.currentStep)
+
+const hasTarget = computed(() =>
+  !!step.value?.target && !!targetRect.value
+)
+
+// ── Update viewport size on resize ──────────────────────────────
+function onResize() { vw.value = window.innerWidth; vh.value = window.innerHeight; measureTarget() }
+onMounted(() => window.addEventListener('resize', onResize))
+onUnmounted(() => window.removeEventListener('resize', onResize))
+
+// ── Navigate and measure target whenever the step changes ────────
+watch(() => tutorial.stepIndex, () => handleStepChange(), { immediate: true })
+watch(() => tutorial.isActive,  (active) => { if (active) handleStepChange() })
+
+async function handleStepChange() {
+  if (!tutorial.isActive) return
+  const s = step.value
+  if (!s) return
+
+  // Navigate to the step's route if needed
+  if (s.route) {
+    const currentPath = router.currentRoute.value.path
+    if (currentPath !== s.route) {
+      await router.push(s.route)
+    }
+  }
+
+  // Wait for DOM to update after route change, then measure
+  await nextTick()
+  await new Promise(r => setTimeout(r, 300))   // allow route transition to finish
+  measureTarget()
+}
+
+function measureTarget() {
+  const s = step.value
+  if (!s?.target) { targetRect.value = null; return }
+
+  const el = document.querySelector(s.target)
+  if (!el) { targetRect.value = null; return }
+
+  // Scroll element into view if needed
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+
+  setTimeout(() => {
+    const rect = el.getBoundingClientRect()
+    targetRect.value = {
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height,
+    }
+    vw.value = window.innerWidth
+    vh.value = window.innerHeight
+  }, 200)
+}
+
+// ── Position tooltip relative to the highlighted element ─────────
+const tooltipStyle = computed(() => {
+  if (!targetRect.value) return {}
+  const { x, y, width, height } = targetRect.value
+  const TOOLTIP_W = 320
+  const TOOLTIP_OFFSET = 20
+
+  if (step.value?.position === 'right') {
+    let left = x + width + PADDING + TOOLTIP_OFFSET
+    // If would overflow right edge, flip to left
+    if (left + TOOLTIP_W > vw.value - 16) left = x - PADDING - TOOLTIP_W - TOOLTIP_OFFSET
+    const top = Math.max(16, Math.min(y - 20, vh.value - 320))
+    return { position: 'fixed', left: left + 'px', top: top + 'px', width: TOOLTIP_W + 'px' }
+  }
+
+  if (step.value?.position === 'bottom') {
+    let left = x + width / 2 - TOOLTIP_W / 2
+    left = Math.max(16, Math.min(left, vw.value - TOOLTIP_W - 16))
+    const top = y + height + PADDING + TOOLTIP_OFFSET
+    return { position: 'fixed', left: left + 'px', top: top + 'px', width: TOOLTIP_W + 'px' }
+  }
+
+  if (step.value?.position === 'top') {
+    let left = x + width / 2 - TOOLTIP_W / 2
+    left = Math.max(16, Math.min(left, vw.value - TOOLTIP_W - 16))
+    const top = y - height - PADDING - TOOLTIP_OFFSET - 180
+    return { position: 'fixed', left: left + 'px', top: top + 'px', width: TOOLTIP_W + 'px' }
+  }
+
+  // left
+  const right = vw.value - (x - PADDING - TOOLTIP_OFFSET)
+  const top = Math.max(16, y - 20)
+  return { position: 'fixed', right: right + 'px', top: top + 'px', width: TOOLTIP_W + 'px' }
+})
+
+// ── Navigation ───────────────────────────────────────────────────
+async function next() {
+  tutorial.next()
+}
+
+async function prev() {
+  tutorial.prev()
+}
+
+function jumpTo(i) {
+  if (i <= tutorial.stepIndex) {
+    tutorial.stepIndex = i
+    handleStepChange()
+  }
+}
+</script>
+
+<style scoped>
+/* ── Root overlay ───────────────────────────────────────────── */
+.tutorial-root {
+  position: fixed;
+  inset: 0;
+  z-index: 8000;
+  pointer-events: none;
+}
+
+/* ── SVG spotlight mask (covers the page except the target) ──── */
+.tutorial-mask {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: all;
+}
+
+/* ── Backdrop for center-modal steps ──────────────────────────── */
+.tutorial-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 6, 8, 0.85);
+  backdrop-filter: blur(4px);
+  pointer-events: all;
+}
+
+/* ── Centered modal card ──────────────────────────────────────── */
+.tutorial-modal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(520px, calc(100vw - 32px));
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 36px 40px 28px;
+  pointer-events: all;
+  box-shadow:
+    0 40px 80px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(0, 212, 255, 0.08),
+    0 0 60px rgba(0, 212, 255, 0.05);
+  overflow: hidden;
+}
+
+/* Subtle animated grid inside the card */
+.modal-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0, 212, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 212, 255, 0.025) 1px, transparent 1px);
+  background-size: 32px 32px;
+  pointer-events: none;
+}
+
+.is-welcome { border-color: rgba(0, 212, 255, 0.25); }
+.is-done    { border-color: rgba(0, 232, 120, 0.25); }
+.is-done .modal-icon { text-shadow: 0 0 30px rgba(0, 232, 120, 0.6); }
+.is-done .modal-icon-ring { border-color: var(--success); box-shadow: 0 0 20px rgba(0,232,120,0.3); }
+
+/* Step dots progress indicator */
+.modal-step-indicator {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 20px;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+.step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-subtle);
+  cursor: pointer;
+  transition: all 200ms ease;
+}
+.step-dot.completed { background: rgba(0, 212, 255, 0.4); cursor: pointer; }
+.step-dot.active    { background: var(--accent); width: 20px; border-radius: 3px; box-shadow: 0 0 8px var(--accent-glow); }
+
+/* Large decorative icon */
+.modal-icon-wrap {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+.modal-icon {
+  font-size: 2.4rem;
+  color: var(--accent);
+  text-shadow: 0 0 24px var(--accent-glow);
+  position: relative;
+  z-index: 1;
+  line-height: 1;
+}
+.modal-icon-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 212, 255, 0.25);
+  box-shadow: 0 0 20px rgba(0, 212, 255, 0.15);
+  animation: ring-pulse 2.5s ease-in-out infinite;
+}
+@keyframes ring-pulse {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50%       { opacity: 1;   transform: scale(1.08); }
+}
+
+.modal-counter {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+  letter-spacing: 0.08em;
+  position: relative;
+  z-index: 1;
+}
+.modal-title {
+  font-size: 1.5rem;
+  text-align: center;
+  margin-bottom: 12px;
+  letter-spacing: 0.02em;
+  position: relative;
+  z-index: 1;
+}
+.modal-desc {
+  text-align: center;
+  font-size: 0.95rem;
+  line-height: 1.7;
+  color: var(--text-primary);
+  margin-bottom: 24px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Progress bar */
+.modal-progress {
+  height: 3px;
+  background: var(--bg-raised);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 24px;
+  position: relative;
+  z-index: 1;
+}
+.modal-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  border-radius: 2px;
+  box-shadow: 0 0 8px var(--accent-glow);
+  transition: width 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Tooltip (spotlight mode) ─────────────────────────────────── */
+.tutorial-tooltip {
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  pointer-events: all;
+  box-shadow:
+    0 20px 40px rgba(0, 0, 0, 0.6),
+    0 0 0 1px var(--accent-dim),
+    0 0 30px rgba(0, 212, 255, 0.12);
+  z-index: 8001;
+}
+
+/* Tooltip arrow */
+.tooltip-arrow {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  transform: rotate(45deg);
+}
+.arrow-right { left: -6px; top: 24px; border-right: none; border-bottom: none; }
+.arrow-left  { right: -6px; top: 24px; border-left: none; border-top: none; }
+.arrow-bottom {
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: none;
+  border-bottom: none;
+}
+.arrow-top {
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  border-left: none;
+  border-top: none;
+}
+
+.tooltip-icon {
+  font-size: 1.4rem;
+  color: var(--accent);
+  text-shadow: 0 0 12px var(--accent-glow);
+  margin-bottom: 4px;
+}
+.tooltip-step-counter {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.tooltip-title {
+  font-size: 1rem;
+  margin-bottom: 8px;
+  letter-spacing: 0.02em;
+}
+.tooltip-desc {
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+  margin-bottom: 14px;
+}
+
+/* Shared progress bar */
+.tooltip-progress {
+  height: 2px;
+  background: var(--bg-raised);
+  border-radius: 1px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.tooltip-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  box-shadow: 0 0 6px var(--accent-glow);
+  transition: width 400ms ease;
+}
+
+/* Shared actions row */
+.tooltip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Skip/finish text button */
+.tut-skip-btn {
+  background: none;
+  border: none;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 4px 0;
+  transition: color var(--transition);
+}
+.tut-skip-btn:hover { color: var(--text-muted); }
+.tut-skip-btn:empty { visibility: hidden; }
+
+/* Nav group */
+.tut-nav {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ── Enter / Leave transition ─────────────────────────────────── */
+.tutorial-fade-enter-active { transition: opacity 300ms ease, transform 300ms cubic-bezier(0.34,1.56,0.64,1); }
+.tutorial-fade-leave-active { transition: opacity 200ms ease; }
+.tutorial-fade-enter-from   { opacity: 0; }
+.tutorial-fade-leave-to     { opacity: 0; }
+
+/* The modal itself gets a pop-in */
+.tutorial-fade-enter-active .tutorial-modal,
+.tutorial-fade-enter-active .tutorial-tooltip {
+  animation: modal-pop 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes modal-pop {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 20px)) scale(0.94); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+</style>
